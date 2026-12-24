@@ -1235,9 +1235,8 @@ window.addEventListener('scroll',e=>{if(!PK)return;const t=e.target;if(t&&t.clos
 
 /* Facture : lignes verticales d'encadrement (de « A/ Compte-rendu » au « Total Général TTC ») */
 function invFrame(){const t=document.querySelector('#pv table.invt');if(!t||t.dataset.fr)return;t.dataset.fr='1';const R=[...t.rows],a=R.findIndex(r=>/A\/ Compte-rendu/.test(r.textContent)),z=R.map(r=>/Total Général TTC/i.test(r.textContent)).lastIndexOf(true);if(a<0||z<a)return;
-const B='1px solid #808080',V=new Set([0,2,3,5]);
+const B='1px solid #808080',V=new Set([0]);
 const tw=td=>{const r=document.createRange();r.selectNodeContents(td);return r.getBoundingClientRect().width};
-for(let i=a;i<=z;i++){const c0=R[i].cells[0],c1=R[i].cells[1];if(c0&&c1&&(c0.colSpan||1)==1&&!c1.textContent.trim()&&tw(c0)>c0.getBoundingClientRect().width-4){const w=c0.getBoundingClientRect().width+c1.getBoundingClientRect().width;c0.colSpan=1+(c1.colSpan||1);c1.remove();let fs=parseFloat(getComputedStyle(c0).fontSize);while(tw(c0)>w-6&&fs>7){fs-=.5;c0.style.fontSize=fs+'px'}}}
 for(let i=a;i<=z;i++){let c=0;for(const td of R[i].cells){const sp=td.colSpan||1;if(V.has(c))td.style.borderLeft=B;if(c+sp>=6)td.style.borderRight=B;if(i==z)td.style.borderBottom=B;c+=sp}}}
 {const f=window.invShow;window.invShow=function(){const r0=f.apply(this,arguments);try{invFrame()}catch(e){console.error(e)}return r0}}
 </script></body></html>
