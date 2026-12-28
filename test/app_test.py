@@ -31,10 +31,18 @@ with sync_playwright() as p:
         m.docs['chunks\\u0000c000']={parent:'chunks',id:'c000',data:{rows:[{'N° dossier':'MIT0000126','Nom Client':'CLIENT SECRET SA','Type de dossier':'IMPORT MARITIME','Statut':'DOSSIER EN COURS DE TRAITEMENT','Lieu Origine':'Chine'}]}};
         m.docs['config\\u0000brand']={parent:'config',id:'brand',data:{nom:'TRANS OBANY'}};localStorage.setItem('__m',JSON.stringify(m))}""")
     def login(pg,em,pw):
+        if not pg.query_selector('#pw'):
+            if pg.query_selector('text=Administrateur : connexion par mot de passe'):pg.click('text=Administrateur : connexion par mot de passe')
+            else:pg.evaluate("lgMode='admin';gateUi()")
+            pg.wait_for_timeout(200)
         pg.fill('#id',em);pg.fill('#pw',pw);pg.click('#lgb');pg.wait_for_timeout(1500)
+    def otp_login(pg,em,code='123456'):
+        pg.evaluate("failT=0;otpT=0;lgMode='';gateUi()");pg.wait_for_timeout(150)
+        pg.fill('#id',em);pg.click('#lgb');pg.wait_for_timeout(500)
+        if pg.query_selector('#otp'):pg.fill('#otp',code);pg.click('#lgb');pg.wait_for_timeout(1500)
     pg=ctx.new_page();pg.on('pageerror',lambda e:ERR.append(str(e)));pg.goto('http://localhost:8766/index.html');seed(pg);pg.reload();pg.wait_for_timeout(1000)
     t=pg.inner_text('#lg')
-    chk('A1 écran e-mail + mot de passe affiché, nom de l’entreprise lu avant connexion','Adresse e-mail' in t and 'Mot de passe' in t and 'TRANS OBANY' in t,t[:200])
+    chk('A1 écran e-mail + code affiché (lien administrateur), nom de l’entreprise lu avant connexion','Adresse e-mail' in t and 'Recevoir mon code' in t and 'Administrateur' in t and 'TRANS OBANY' in t,t[:200])
     chk('A2 aucune donnée de dossier avant connexion','CLIENT SECRET' not in pg.inner_text('body').replace(t,''))
     for em,pw in [('x@y.zz','nimportequoi'),('boss@obany.ga','mauvais'),('boss','Motdepasse2026'),('','')]:
         pg.evaluate("failT=0");login(pg,em,pw);chk('A3 refus %r/%r'%(em,pw),pg.is_visible('#lg') and 'CLIENT SECRET' not in pg.inner_text('body').replace(txt:=pg.inner_text('#lg'),''),pg.inner_text('#lgm'))
@@ -55,8 +63,11 @@ with sync_playwright() as p:
     pg.reload();pg.wait_for_timeout(1500);chk('D1 session conservée après rechargement',not pg.is_visible('#lg') and 'Super Admin' in pg.inner_text('#us'))
     pg.evaluate("lo_()");pg.wait_for_timeout(1500);chk('D2 déconnexion → retour à la connexion',pg.is_visible('#lg') and 'MIT0000126' not in pg.inner_text('#m'))
     # utilisateur
-    login(pg,'agent@obany.ga','Agent12345678')
-    chk('E1 utilisateur connecté',not pg.is_visible('#lg') and 'Agent Dupont' in pg.inner_text('#us'),pg.inner_text('#lgm') if pg.is_visible('#lg') else '')
+    pg.evaluate("failT=0");login(pg,'agent@obany.ga','Agent12345678')
+    chk('E0 mot de passe refusé pour un utilisateur (réservé à l’administrateur)',pg.is_visible('#lg') and 'code' in pg.inner_text('#lgm'),pg.inner_text('#lgm'))
+    otp_login(pg,'agent@obany.ga','000000');chk('E0b code incorrect refusé',pg.is_visible('#lg') and 'incorrect' in pg.inner_text('#lgm'),pg.inner_text('#lgm'))
+    otp_login(pg,'agent@obany.ga')
+    chk('E1 utilisateur connecté avec le code reçu par e-mail',not pg.is_visible('#lg') and 'Agent Dupont' in pg.inner_text('#us'),pg.inner_text('#lgm') if pg.is_visible('#lg') else '')
     nv=pg.inner_text('#nv');chk('E2 menus limités aux pages autorisées','Tableau de bord' in nv and 'Dossiers' in nv and 'Alertes' not in nv and 'facturation' not in nv and 'Comptes' not in nv,nv)
     r=pg.evaluate("""async()=>{const o={};const t=[['marque',()=>SB.from('docs').upsert({parent:'config',id:'brand',data:{nom:'HACK'}})],['journal',()=>SB.from('docs').select('id').eq('parent','audit')],['dossier-ecriture-ok(create)',()=>SB.from('docs').upsert({parent:'chunks',id:'c000',data:{rows:[]}})],['doc-joint',()=>SB.from('docs').upsert({parent:'fdocs/X/files',id:'f1',data:{}})],['profil-autre',()=>SB.from('profiles').select('*')]];
     for(const [n,f] of t){const r=await f();o[n]=r.error?'REFUSÉ':('OK:'+(Array.isArray(r.data)?r.data.length:'1'))}return o}""")
@@ -68,14 +79,14 @@ with sync_playwright() as p:
     po=ctx.new_page();po.on('pageerror',lambda e:ERR.append(str(e)));po.goto('http://localhost:8766/index.html');po.wait_for_timeout(900);login(po,'boss@obany.ga','Motdepasse2026')
     po.evaluate("view='acc';render()");po.wait_for_timeout(800);po.evaluate("uTog(ACCS[0].k)");po.wait_for_timeout(3500)
     chk('F1 utilisateur désactivé déconnecté en direct',pg.is_visible('#lg'),pg.inner_text('#st'))
-    pg.evaluate("failT=0");login(pg,'agent@obany.ga','Agent12345678');chk('F2 connexion refusée tant que désactivé',pg.is_visible('#lg'))
+    otp_login(pg,'agent@obany.ga');chk('F2 connexion refusée tant que désactivé',pg.is_visible('#lg'))
     po.evaluate("uTog(ACCS[0].k)");po.wait_for_timeout(1000)
     # réinitialisation par le Super Admin
     po.evaluate("uPw(ACCS[0].k)");po.wait_for_timeout(300);po.fill('#u_pw','Nouveau2026abc');po.click('#u_ok');po.wait_for_timeout(1500)
-    pg.evaluate("failT=0");login(pg,'agent@obany.ga','Agent12345678');chk('G1 ancien mot de passe refusé',pg.is_visible('#lg'))
-    pg.evaluate("failT=0");login(pg,'agent@obany.ga','Nouveau2026abc');chk('G2 nouveau mot de passe accepté',not pg.is_visible('#lg'))
+    pg.evaluate("failT=0");login(pg,'agent@obany.ga','Nouveau2026abc');chk('G1 même avec le nouveau mot de passe, l’utilisateur doit passer par le code',pg.is_visible('#lg'))
+    otp_login(pg,'agent@obany.ga');chk('G2 utilisateur réactivé : connexion par code acceptée',not pg.is_visible('#lg'))
     # mot de passe oublié (e-mail de réinitialisation)
-    pg.evaluate("lo_()");pg.wait_for_timeout(1500);pg.click('text=Mot de passe oublié');pg.wait_for_timeout(300);pg.fill('#id','agent@obany.ga');pg.click('#lgb');pg.wait_for_timeout(800)
+    pg.evaluate("lo_()");pg.wait_for_timeout(1500);pg.click('text=Administrateur : connexion par mot de passe');pg.wait_for_timeout(200);pg.click('text=Mot de passe oublié');pg.wait_for_timeout(300);pg.fill('#id','agent@obany.ga');pg.click('#lgb');pg.wait_for_timeout(800)
     chk('H1 demande de lien envoyée à Supabase + message neutre',pg.evaluate('window.__resetMail')=='agent@obany.ga' and 'vient' in pg.inner_text('#lgm'),pg.inner_text('#lgm'))
     pg.evaluate("window.__authcb('PASSWORD_RECOVERY')");pg.wait_for_timeout(500)
     chk('H2 écran « nouveau mot de passe » au retour du lien',pg.query_selector('#pw2') is not None)
@@ -83,8 +94,8 @@ with sync_playwright() as p:
     # pas de session réelle dans la simulation : on la crée comme le ferait le lien e-mail
     pg.evaluate("()=>{const m=JSON.parse(localStorage.getItem('__m'));sessionStorage.setItem('__s',Object.keys(m.users).find(k=>m.users[k].email=='agent@obany.ga'))}")
     pg.fill('#pw','Reset2026motdepasse');pg.fill('#pw2','Reset2026motdepasse');pg.click('#lgb');pg.wait_for_timeout(1500)
-    pg.evaluate("failT=0");pg.fill('#id','agent@obany.ga');pg.fill('#pw','Reset2026motdepasse');pg.click('#lgb');pg.wait_for_timeout(1500)
-    chk('H4 connexion avec le mot de passe choisi via le lien',not pg.is_visible('#lg'))
+    otp_login(pg,'agent@obany.ga')
+    chk('H4 connexion de l’utilisateur par code après le parcours mot de passe',not pg.is_visible('#lg'))
     # fichiers : téléversement / lecture
     r=pg.evaluate("async()=>{const a=await claude.use('assets');try{await a.upload(new Blob(['x']),{type:'text/plain'});return 'ACCEPTÉ'}catch(e){return e.code}}")
     chk('I1 utilisateur sans droit : téléversement refusé',r=='permission_denied',r)
