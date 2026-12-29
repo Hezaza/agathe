@@ -1240,6 +1240,10 @@ const B='1px solid #808080',V=new Set([0]);
 const tw=td=>{const r=document.createRange();r.selectNodeContents(td);return r.getBoundingClientRect().width};
 for(let i=a;i<=z;i++){let c=0;for(const td of R[i].cells){const sp=td.colSpan||1;if(V.has(c))td.style.borderLeft=B;if(c+sp>=6)td.style.borderRight=B;if(i==z)td.style.borderBottom=B;c+=sp}}}
 {const f=window.invShow;window.invShow=function(){const r0=f.apply(this,arguments);try{invFrame()}catch(e){console.error(e)}return r0}}
+/* Factures export : lignes horizontales sur chaque ligne, de « A/ Compte-rendu » au « Total Général TTC » */
+function invHLines(id){const q=String(id||'').split('|'),r=chunks[q[0]]&&chunks[q[0]][q[1]];if(!r||!/EXPORT/i.test(g(r,'Type de dossier')))return;const t=document.querySelector('#pv table.invt');if(!t||t.dataset.hl)return;t.dataset.hl='1';const R=[...t.rows],a=R.findIndex(x=>/A\/ Compte-rendu/.test(x.textContent)),z=R.map(x=>/Total Général TTC/i.test(x.textContent)).lastIndexOf(true);if(a<0||z<a)return;
+for(let i=a;i<=z;i++){if(R[i].style.display=='none')continue;[...R[i].cells].forEach(td=>{if(!td.style.borderBottom)td.style.borderBottom='1px solid #C0C0C0'})}}
+{const f=window.invShow;window.invShow=function(id){const r0=f.apply(this,arguments);try{invHLines(id)}catch(e){console.error(e)}return r0}}
 /* Facture aérienne : mêmes cases que la facture maritime (bloc Opération, en-têtes de section, sous-totaux et totaux) */
 function invFrameAir(){const t=document.querySelector('#pv table.invt');if(!t||t.dataset.fa||!t.querySelector('td[class^="Ac"]'))return;t.dataset.fa='1';const B='1px solid #C0C0C0',R=[...t.rows];
 const cells=r=>{let c=0;return[...r.cells].map(td=>{const o={td,c,sp:td.colSpan||1};c+=o.sp;return o})};
